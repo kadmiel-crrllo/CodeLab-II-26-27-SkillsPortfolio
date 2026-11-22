@@ -1,0 +1,261 @@
+import random 
+import tkinter as tk
+from tkinter import messagebox
+
+QUESTIONS_AMT = 10
+FIRST_TRY_PTS = 10
+SECOND_TRY_PTS = 5
+
+# colours used across the whole app
+BG = "#1e1e2f"          # window background
+CARD = "#2a2a40"        # frame background
+TEXT = "#f5f5f5"        # main text
+SUBTEXT = "#b8b8d0"     # softer text
+ACCENT = "#ffd166"      # titles and problem
+GOOD = "#06d6a0"        # correct answers
+BAD = "#ef476f"         # wrong answers
+WARN = "#ff9f1c"        # input warnings
+BTN = "#4361ee"         # normal button
+BTN_HOVER = "#3a56d4"   # button when pressed
+
+LEVEL_COLORS = {1: "#06d6a0", 2: "#ff9f1c", 3: "#ef476f"}
+RANK_COLORS = {"A+": "#ffd166", "A": "#06d6a0", "B": "#4cc9f0",
+               "C": "#ff9f1c", "D": "#f78c6b", "F": "#ef476f"}
+
+ # difficulties per quizlet
+
+LVL = {
+  1: ("Easy",1,9), # one digit 1-9
+  2: ("Moderate",10,99), # two digits 10-99
+  3: ("Advanced",1000, 9999), # four digits 1000-9999
+ }
+
+def randomInt(level):
+# returns random numbers, value depends on difficulty.
+  _, low, high = LVL[level]
+  return random.randint(low, high)
+
+def decideOperation():
+# randomly chooses between addition and subtraction "+" or "-"
+  return random.choice(["+", "-"])
+
+def getRank(mark):
+# converts integer score into a lettered grade.
+  if mark >= 90:
+    return "A+"
+  if mark >= 80:
+    return "A"
+  if mark >= 70:
+    return "B"
+  if mark >= 60:
+    return "C" 
+  if mark >= 50:
+    return "D"
+  return "F"
+
+
+class MathsQuiz:
+  def __init__(self, root):
+    self.root = root
+    self.root.title("Maths Quiz")
+    self.root.geometry("460x360")
+    self.root.resizable(False, False)
+    self.root.configure(bg=BG)
+
+    self.level = 1
+    self.score = 0
+    self.question_number = 0
+    self.attempt = 1
+    self.num1 = 0
+    self.num2 = 0
+    self.op = "+"
+    self.answer = 0
+    self.locked = False # stops input while feedback is showing
+
+    self.frame = tk.Frame(self.root, padx=20, pady=20, bg=CARD)
+    self.frame.pack(fill="both", expand=True, padx=10, pady=10)
+
+    self.displayMenu()
+
+  def clearFrame(self):
+  # removes everything from the screen
+    for widget in self.frame.winfo_children():
+      widget.destroy()
+
+  def displayMenu(self):
+  # shows the difficulty menu
+    self.clearFrame()
+    tk.Label(self.frame, text="MATHS QUIZ", bg=CARD, fg=ACCENT,
+             font=("Helvetica", 22, "bold")).pack(pady=(10, 5))
+    tk.Label(self.frame, text="DIFFICULTY LEVEL", bg=CARD, fg=SUBTEXT,
+             font=("Helvetica", 14)).pack(pady=(0, 15))
+
+    for number, (name, _, _) in LVL.items():
+      colour = LEVEL_COLORS[number]
+      tk.Button(self.frame, text=f"{number}. {name}", width=20,
+                font=("Helvetica", 12, "bold"),
+                bg=colour, fg="black", activebackground=colour,
+                relief="flat", cursor="hand2",
+                command=lambda n=number: self.startQuiz(n)).pack(pady=4)
+
+  def startQuiz(self, level):
+  # resets score and starts the first question
+    self.level = level
+    self.score = 0
+    self.question_number = 0
+    self.buildQuizScreen()
+    self.nextQuestion()
+
+  def buildQuizScreen(self):
+  # sets up the labels, entry box and button
+    self.clearFrame()
+    self.progress_label = tk.Label(self.frame, font=("Helvetica", 11),
+                                   bg=CARD, fg=SUBTEXT)
+    self.progress_label.pack(anchor="w")
+
+    self.score_label = tk.Label(self.frame, font=("Helvetica", 11, "bold"),
+                                bg=CARD, fg=GOOD)
+    self.score_label.pack(anchor="w")
+
+    self.problem_label = tk.Label(self.frame, font=("Helvetica", 28, "bold"),
+                                  bg=CARD, fg=ACCENT)
+    self.problem_label.pack(pady=20)
+
+    self.entry = tk.Entry(self.frame, font=("Helvetica", 18), width=10,
+                          justify="center", bg=BG, fg=TEXT,
+                          insertbackground=TEXT, relief="flat",
+                          disabledbackground=BG, disabledforeground=SUBTEXT)
+    self.entry.pack()
+    self.entry.bind("<Return>", lambda event: self.submitAnswer())
+
+    self.submit_button = tk.Button(self.frame, text="Submit", width=12,
+                                   font=("Helvetica", 12, "bold"),
+                                   bg=BTN, fg="white",
+                                   activebackground=BTN_HOVER,
+                                   activeforeground="white",
+                                   relief="flat", cursor="hand2",
+                                   command=self.submitAnswer)
+    self.submit_button.pack(pady=10)
+
+    self.feedback_label = tk.Label(self.frame, font=("Helvetica", 12, "bold"),
+                                   wraplength=400, bg=CARD, fg=TEXT)
+    self.feedback_label.pack(pady=5)
+
+  def nextQuestion(self):
+  # makes a new question, or shows results after the last one
+    if self.question_number >= QUESTIONS_AMT:
+      self.displayResults()
+      return
+
+    self.question_number += 1
+    self.attempt = 1
+    self.locked = False
+
+    self.num1 = randomInt(self.level)
+    self.num2 = randomInt(self.level)
+    self.op = decideOperation()
+    if self.op == "+":
+      self.answer = self.num1 + self.num2
+    else:
+      self.answer = self.num1 - self.num2
+
+    self.displayProblem()
+
+  def displayProblem(self):
+  # shows the question and gets the entry box ready
+    self.progress_label.config(
+      text=f"Question {self.question_number} of {QUESTIONS_AMT}")
+    self.score_label.config(text=f"Score: {self.score}")
+    self.problem_label.config(text=f"{self.num1} {self.op} {self.num2} =")
+    self.feedback_label.config(text="", fg=TEXT)
+    self.entry.config(state="normal")
+    self.entry.delete(0, tk.END)
+    self.entry.focus_set()
+    self.submit_button.config(state="normal")
+
+  def submitAnswer(self):
+  # reads the answer from the entry box and checks it
+    if self.locked:
+      return
+
+    text = self.entry.get().strip()
+    try:
+      user_answer = int(text)
+    except ValueError:
+      self.feedback_label.config(text="Please enter a whole number.",
+                                 fg=WARN)
+      return
+
+    self.isCorrect(user_answer)
+
+  def isCorrect(self, user_answer):
+  # checks the answer, updates score and shows a message. returns True/False
+    if user_answer == self.answer:
+      if self.attempt == 1:
+        points = FIRST_TRY_PTS
+      else:
+        points = SECOND_TRY_PTS
+      self.score += points
+      self.score_label.config(text=f"Score: {self.score}")
+      self.feedback_label.config(text=f"Correct! +{points} points", fg=GOOD)
+      self.pauseThenNext()
+      return True
+
+    if self.attempt == 1:
+      self.attempt = 2
+      self.feedback_label.config(text="Wrong! Try one more time.", fg=BAD)
+      self.entry.delete(0, tk.END)
+      self.entry.focus_set()
+    else:
+      self.feedback_label.config(
+        text=f"Wrong again. The answer was {self.answer}.", fg=BAD)
+      self.pauseThenNext()
+    return False
+
+  def pauseThenNext(self):
+  # locks input for a moment so the message can be read
+    self.locked = True
+    self.entry.config(state="disabled")
+    self.submit_button.config(state="disabled")
+    self.root.after(1200, self.nextQuestion)
+
+  def displayResults(self):
+  # shows final score out of 100 and the rank
+    self.clearFrame()
+    rank = getRank(self.score)
+
+    tk.Label(self.frame, text="QUIZ COMPLETE!", bg=CARD, fg=ACCENT,
+             font=("Helvetica", 22, "bold")).pack(pady=(15, 10))
+    tk.Label(self.frame,
+             text=f"Your score: {self.score} / {QUESTIONS_AMT * FIRST_TRY_PTS}",
+             bg=CARD, fg=TEXT,
+             font=("Helvetica", 16)).pack(pady=5)
+    tk.Label(self.frame, text=f"Rank: {rank}", bg=CARD, fg=RANK_COLORS[rank],
+             font=("Helvetica", 24, "bold")).pack(pady=10)
+
+    tk.Button(self.frame, text="Play Again", width=14,
+              font=("Helvetica", 12, "bold"),
+              bg=GOOD, fg="black", activebackground=GOOD,
+              relief="flat", cursor="hand2",
+              command=self.askReplay).pack(pady=5)
+    tk.Button(self.frame, text="Quit", width=14,
+              font=("Helvetica", 12, "bold"),
+              bg=BAD, fg="white", activebackground=BAD,
+              relief="flat", cursor="hand2",
+              command=self.root.destroy).pack(pady=5)
+
+  def askReplay(self):
+  # asks if the user wants to play again
+    if messagebox.askyesno("Play again?",
+                           "Would you like to play the quiz again?"):
+      self.displayMenu()
+
+
+def main():
+  root = tk.Tk()
+  MathsQuiz(root)
+  root.mainloop()
+
+
+if __name__ == "__main__":
+  main()
