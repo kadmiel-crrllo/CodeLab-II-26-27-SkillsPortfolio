@@ -5,21 +5,25 @@ QUESTIONS_AMT = 10
 FIRST_TRY_PTS = 10
 SECOND_TRY_PTS = 5
 
-# colours used across the whole app
-BG = "#1e1e2f"          # window background
-CARD = "#2a2a40"        # frame background
-TEXT = "#f5f5f5"        # main text
-SUBTEXT = "#b8b8d0"     # softer text
-ACCENT = "#ffd166"      # titles and problem
-GOOD = "#06d6a0"        # correct answers
-BAD = "#ef476f"         # wrong answers
-WARN = "#ff9f1c"        # input warnings
-BTN = "#4361ee"         # normal button
-BTN_HOVER = "#3a56d4"   # button when pressed
+FONT = "Arial"
+
+BG = "#1e1e2f" # dark blue
+CARD = "#2a2a40" # dark blue
+TEXT = "#f5f5f5" # white
+SUBTEXT = "#b8b8d0" # grey
+ACCENT = "#ffd166" # yellow
+GOOD = "#06d6a0" # green
+BAD = "#ef476f" # red
+WARN = "#ff9f1c" # orange
+BTN = "#4361ee" # blue
+BTN_HOVER = "#3a56d4" # dark blue
 
 LEVEL_COLORS = {1: GOOD, 2: WARN, 3: BAD}
-RANK_COLORS = {"A+": ACCENT, "A": GOOD, "B": "#4cc9f0",
-               "C": WARN, "D": "#f78c6b", "F": BAD}
+RANK_COLORS = {"A+": ACCENT, "A": GOOD,
+               "B": "#4cc9f0", # light blue
+               "C": WARN,
+               "D": "#f78c6b", # light orange
+               "F": BAD}
 
 # difficulties per quizlet
 
@@ -85,29 +89,28 @@ class MathsQuiz:
   # shows the difficulty menu
     self.clearFrame()
     tk.Label(self.frame, text="MATHS QUIZ", bg=CARD, fg=ACCENT,
-             font=("Helvetica", 22, "bold")).pack(pady=(10, 5))
+             font=(FONT, 22, "bold")).pack(pady=(10, 5))
     tk.Label(self.frame, text="DIFFICULTY LEVEL", bg=CARD, fg=SUBTEXT,
-             font=("Helvetica", 14)).pack(pady=(0, 15))
+             font=(FONT, 14)).pack(pady=(0, 15))
 
     for number, (name, _, _) in LVL.items():
-      colour = LEVEL_COLORS[number]
+      color = LEVEL_COLORS[number]
       tk.Button(self.frame, text=f"{number}. {name}", width=20,
-                font=("Helvetica", 12, "bold"),
-                bg=colour, fg="black", activebackground=colour,
+                font=(FONT, 12, "bold"),
+                bg=color, fg="black", activebackground=color,
                 relief="flat", cursor="hand2",
                 command=lambda n=number: self.startQuiz(n)).pack(pady=4)
 
     tk.Button(self.frame, text="How to Play", width=20,
-              font=("Helvetica", 12, "bold"),
+              font=(FONT, 12, "bold"),
               bg=BTN, fg="white", activebackground=BTN_HOVER,
               activeforeground="white", relief="flat", cursor="hand2",
               command=self.displayHelp).pack(pady=(14, 4))
 
   def displayHelp(self):
-  # shows the rules before the quiz starts
     self.clearFrame()
     tk.Label(self.frame, text="HOW TO PLAY", bg=CARD, fg=ACCENT,
-             font=("Helvetica", 22, "bold")).pack(pady=(5, 10))
+             font=(FONT, 22, "bold")).pack(pady=(5, 10))
 
     levels = "\n".join(f"   {n}. {name}: numbers {low} to {high}"
                        for n, (name, low, high) in LVL.items())
@@ -120,16 +123,16 @@ class MathsQuiz:
       f"   Right on the second try: +{SECOND_TRY_PTS} points\n"
       f"   Wrong twice: 0 points, and the answer is shown\n\n"
       f"Levels:\n{levels}\n\n"
-      f"On Moderate and Advanced, an answer can be negative. "
-      f"Type the minus sign, for example -22.\n\n"
+      f"An answer can be negative. "
+      f"Type the minus sign, for example -4.\n\n"
       f"Ranks: A+ 90-100, A 80-89, B 70-79, C 60-69, D 50-59, F 0-49."
     )
     tk.Label(self.frame, text=rules, bg=CARD, fg=TEXT, justify="left",
              anchor="w", wraplength=400,
-             font=("Helvetica", 11)).pack(fill="x")
+             font=(FONT, 11)).pack(fill="x")
 
     tk.Button(self.frame, text="Back", width=14,
-              font=("Helvetica", 12, "bold"),
+              font=(FONT, 12, "bold"),
               bg=BTN, fg="white", activebackground=BTN_HOVER,
               activeforeground="white", relief="flat", cursor="hand2",
               command=self.displayMenu).pack(pady=(12, 0))
@@ -145,19 +148,19 @@ class MathsQuiz:
   def buildQuizScreen(self):
   # sets up the labels, entry box and button
     self.clearFrame()
-    self.progress_label = tk.Label(self.frame, font=("Helvetica", 11),
+    self.progress_label = tk.Label(self.frame, font=(FONT, 11),
                                    bg=CARD, fg=SUBTEXT)
     self.progress_label.pack(anchor="w")
 
-    self.score_label = tk.Label(self.frame, font=("Helvetica", 11, "bold"),
+    self.score_label = tk.Label(self.frame, font=(FONT, 11, "bold"),
                                 bg=CARD, fg=GOOD)
     self.score_label.pack(anchor="w")
 
-    self.problem_label = tk.Label(self.frame, font=("Helvetica", 28, "bold"),
+    self.problem_label = tk.Label(self.frame, font=(FONT, 28, "bold"),
                                   bg=CARD, fg=ACCENT)
     self.problem_label.pack(pady=20)
 
-    self.entry = tk.Entry(self.frame, font=("Helvetica", 18), width=10,
+    self.entry = tk.Entry(self.frame, font=(FONT, 18), width=10,
                           justify="center", bg=BG, fg=TEXT,
                           insertbackground=TEXT, relief="flat",
                           disabledbackground=BG, disabledforeground=SUBTEXT)
@@ -165,7 +168,7 @@ class MathsQuiz:
     self.entry.bind("<Return>", lambda event: self.submitAnswer())
 
     self.submit_button = tk.Button(self.frame, text="Submit", width=12,
-                                   font=("Helvetica", 12, "bold"),
+                                   font=(FONT, 12, "bold"),
                                    bg=BTN, fg="white",
                                    activebackground=BTN_HOVER,
                                    activeforeground="white",
@@ -173,7 +176,7 @@ class MathsQuiz:
                                    command=self.submitAnswer)
     self.submit_button.pack(pady=10)
 
-    self.feedback_label = tk.Label(self.frame, font=("Helvetica", 12, "bold"),
+    self.feedback_label = tk.Label(self.frame, font=(FONT, 12, "bold"),
                                    wraplength=400, bg=CARD, fg=TEXT)
     self.feedback_label.pack(pady=5)
 
@@ -190,9 +193,6 @@ class MathsQuiz:
     self.num1 = randomInt(self.level)
     self.num2 = randomInt(self.level)
     self.op = decideOperation()
-    if self.level == 1 and self.op == "-" and self.num1 < self.num2:
-      # Easy only: keep the answer positive (bigger number first)
-      self.num1, self.num2 = self.num2, self.num1
     if self.op == "+":
       self.answer = self.num1 + self.num2
     else:
@@ -264,21 +264,21 @@ class MathsQuiz:
     rank = getRank(self.score)
 
     tk.Label(self.frame, text="QUIZ COMPLETE!", bg=CARD, fg=ACCENT,
-             font=("Helvetica", 22, "bold")).pack(pady=(15, 10))
+             font=(FONT, 22, "bold")).pack(pady=(15, 10))
     tk.Label(self.frame,
              text=f"Your score: {self.score} / {QUESTIONS_AMT * FIRST_TRY_PTS}",
              bg=CARD, fg=TEXT,
-             font=("Helvetica", 16)).pack(pady=5)
+             font=(FONT, 16)).pack(pady=5)
     tk.Label(self.frame, text=f"Rank: {rank}", bg=CARD, fg=RANK_COLORS[rank],
-             font=("Helvetica", 24, "bold")).pack(pady=10)
+             font=(FONT, 24, "bold")).pack(pady=10)
 
     tk.Button(self.frame, text="Play Again", width=14,
-              font=("Helvetica", 12, "bold"),
+              font=(FONT, 12, "bold"),
               bg=GOOD, fg="black", activebackground=GOOD,
               relief="flat", cursor="hand2",
               command=self.displayMenu).pack(pady=5)
     tk.Button(self.frame, text="Quit", width=14,
-              font=("Helvetica", 12, "bold"),
+              font=(FONT, 12, "bold"),
               bg=BAD, fg="white", activebackground=BAD,
               relief="flat", cursor="hand2",
               command=self.root.destroy).pack(pady=5)
