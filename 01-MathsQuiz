@@ -1,6 +1,5 @@
-import random 
+import random
 import tkinter as tk
-from tkinter import messagebox
 
 QUESTIONS_AMT = 10
 FIRST_TRY_PTS = 10
@@ -18,17 +17,17 @@ WARN = "#ff9f1c"        # input warnings
 BTN = "#4361ee"         # normal button
 BTN_HOVER = "#3a56d4"   # button when pressed
 
-LEVEL_COLORS = {1: "#06d6a0", 2: "#ff9f1c", 3: "#ef476f"}
-RANK_COLORS = {"A+": "#ffd166", "A": "#06d6a0", "B": "#4cc9f0",
-               "C": "#ff9f1c", "D": "#f78c6b", "F": "#ef476f"}
+LEVEL_COLORS = {1: GOOD, 2: WARN, 3: BAD}
+RANK_COLORS = {"A+": ACCENT, "A": GOOD, "B": "#4cc9f0",
+               "C": WARN, "D": "#f78c6b", "F": BAD}
 
- # difficulties per quizlet
+# difficulties per quizlet
 
 LVL = {
   1: ("Easy",1,9), # one digit 1-9
   2: ("Moderate",10,99), # two digits 10-99
   3: ("Advanced",1000, 9999), # four digits 1000-9999
- }
+}
 
 def randomInt(level):
 # returns random numbers, value depends on difficulty.
@@ -48,7 +47,7 @@ def getRank(mark):
   if mark >= 70:
     return "B"
   if mark >= 60:
-    return "C" 
+    return "C"
   if mark >= 50:
     return "D"
   return "F"
@@ -58,7 +57,7 @@ class MathsQuiz:
   def __init__(self, root):
     self.root = root
     self.root.title("Maths Quiz")
-    self.root.geometry("460x360")
+    self.root.geometry("460x540")
     self.root.resizable(False, False)
     self.root.configure(bg=BG)
 
@@ -97,6 +96,43 @@ class MathsQuiz:
                 bg=colour, fg="black", activebackground=colour,
                 relief="flat", cursor="hand2",
                 command=lambda n=number: self.startQuiz(n)).pack(pady=4)
+
+    tk.Button(self.frame, text="How to Play", width=20,
+              font=("Helvetica", 12, "bold"),
+              bg=BTN, fg="white", activebackground=BTN_HOVER,
+              activeforeground="white", relief="flat", cursor="hand2",
+              command=self.displayHelp).pack(pady=(14, 4))
+
+  def displayHelp(self):
+  # shows the rules before the quiz starts
+    self.clearFrame()
+    tk.Label(self.frame, text="HOW TO PLAY", bg=CARD, fg=ACCENT,
+             font=("Helvetica", 22, "bold")).pack(pady=(5, 10))
+
+    levels = "\n".join(f"   {n}. {name}: numbers {low} to {high}"
+                       for n, (name, low, high) in LVL.items())
+    rules = (
+      f"Answer {QUESTIONS_AMT} questions. Each is an addition or a "
+      f"subtraction.\n"
+      f"Type your answer, then press Enter or click Submit.\n\n"
+      f"You get two tries per question:\n"
+      f"   Right on the first try: +{FIRST_TRY_PTS} points\n"
+      f"   Right on the second try: +{SECOND_TRY_PTS} points\n"
+      f"   Wrong twice: 0 points, and the answer is shown\n\n"
+      f"Levels:\n{levels}\n\n"
+      f"On Moderate and Advanced, an answer can be negative. "
+      f"Type the minus sign, for example -22.\n\n"
+      f"Ranks: A+ 90-100, A 80-89, B 70-79, C 60-69, D 50-59, F 0-49."
+    )
+    tk.Label(self.frame, text=rules, bg=CARD, fg=TEXT, justify="left",
+             anchor="w", wraplength=400,
+             font=("Helvetica", 11)).pack(fill="x")
+
+    tk.Button(self.frame, text="Back", width=14,
+              font=("Helvetica", 12, "bold"),
+              bg=BTN, fg="white", activebackground=BTN_HOVER,
+              activeforeground="white", relief="flat", cursor="hand2",
+              command=self.displayMenu).pack(pady=(12, 0))
 
   def startQuiz(self, level):
   # resets score and starts the first question
@@ -154,6 +190,9 @@ class MathsQuiz:
     self.num1 = randomInt(self.level)
     self.num2 = randomInt(self.level)
     self.op = decideOperation()
+    if self.level == 1 and self.op == "-" and self.num1 < self.num2:
+      # Easy only: keep the answer positive (bigger number first)
+      self.num1, self.num2 = self.num2, self.num1
     if self.op == "+":
       self.answer = self.num1 + self.num2
     else:
@@ -237,18 +276,12 @@ class MathsQuiz:
               font=("Helvetica", 12, "bold"),
               bg=GOOD, fg="black", activebackground=GOOD,
               relief="flat", cursor="hand2",
-              command=self.askReplay).pack(pady=5)
+              command=self.displayMenu).pack(pady=5)
     tk.Button(self.frame, text="Quit", width=14,
               font=("Helvetica", 12, "bold"),
               bg=BAD, fg="white", activebackground=BAD,
               relief="flat", cursor="hand2",
               command=self.root.destroy).pack(pady=5)
-
-  def askReplay(self):
-  # asks if the user wants to play again
-    if messagebox.askyesno("Play again?",
-                           "Would you like to play the quiz again?"):
-      self.displayMenu()
 
 
 def main():
