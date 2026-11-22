@@ -74,6 +74,7 @@ class MathsQuiz:
     self.op = "+"
     self.answer = 0
     self.locked = False # stops input while feedback is showing
+    self.after_id = None
 
     self.frame = tk.Frame(self.root, padx=20, pady=20, bg=CARD)
     self.frame.pack(fill="both", expand=True, padx=10, pady=10)
@@ -180,6 +181,19 @@ class MathsQuiz:
                                    wraplength=400, bg=CARD, fg=TEXT)
     self.feedback_label.pack(pady=5)
 
+    tk.Button(self.frame, text="Back to Menu", width=14,
+              font=(FONT, 12, "bold"),
+              bg=BTN, fg="white", activebackground=BTN_HOVER,
+              activeforeground="white", relief="flat", cursor="hand2",
+              command=self.returnToMenu).pack(pady=(10, 0))
+
+  def returnToMenu(self):
+    if self.after_id is not None:
+      self.root.after_cancel(self.after_id)
+      self.after_id = None
+    self.locked = False
+    self.displayMenu()
+
   def nextQuestion(self):
   # makes a new question, or shows results after the last one
     if self.question_number >= QUESTIONS_AMT:
@@ -256,7 +270,7 @@ class MathsQuiz:
     self.locked = True
     self.entry.config(state="disabled")
     self.submit_button.config(state="disabled")
-    self.root.after(1200, self.nextQuestion)
+    self.after_id = self.root.after(1200, self.nextQuestion)
 
   def displayResults(self):
   # shows final score out of 100 and the rank
