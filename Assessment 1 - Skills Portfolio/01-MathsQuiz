@@ -61,8 +61,8 @@ class MathsQuiz:
   def __init__(self, root):
     self.root = root
     self.root.title("Maths Quiz")
-    self.root.geometry("460x540")
-    self.root.resizable(False, False)
+    self.root.geometry("460x560")
+    self.root.minsize(460, 560)
     self.root.configure(bg=BG)
 
     self.level = 1
@@ -75,11 +75,25 @@ class MathsQuiz:
     self.answer = 0
     self.locked = False # stops input while feedback is showing
     self.after_id = None
+    self.fullscreen = False
 
-    self.frame = tk.Frame(self.root, padx=20, pady=20, bg=CARD)
-    self.frame.pack(fill="both", expand=True, padx=10, pady=10)
+    self.card = tk.Frame(self.root, bg=CARD)
+    self.card.pack(fill="both", expand=True, padx=10, pady=10)
+    self.frame = tk.Frame(self.card, padx=20, pady=20, bg=CARD)
+    self.frame.place(relx=0.5, rely=0.5, anchor="center")
+
+    self.root.bind("<F11>", self.toggleFullscreen)
+    self.root.bind("<Escape>", self.exitFullscreen)
 
     self.displayMenu()
+
+  def toggleFullscreen(self, event=None):
+    self.fullscreen = not self.fullscreen
+    self.root.attributes("-fullscreen", self.fullscreen)
+
+  def exitFullscreen(self, event=None):
+    self.fullscreen = False
+    self.root.attributes("-fullscreen", False)
 
   def clearFrame(self):
   # removes everything from the screen
@@ -118,7 +132,8 @@ class MathsQuiz:
     rules = (
       f"Answer {QUESTIONS_AMT} questions. Each is an addition or a "
       f"subtraction.\n"
-      f"Type your answer, then press Enter or click Submit.\n\n"
+      f"Type your answer, then press Enter or click Submit.\n"
+      f"Press F11 for full screen and Esc to leave it.\n\n"
       f"You get two tries per question:\n"
       f"   Right on the first try: +{FIRST_TRY_PTS} points\n"
       f"   Right on the second try: +{SECOND_TRY_PTS} points\n"
