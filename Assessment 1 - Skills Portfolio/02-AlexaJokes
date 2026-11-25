@@ -1,0 +1,156 @@
+import os
+import random
+import tkinter as tk
+
+JOKES_FILE = os.path.join(os.path.dirname(__file__), "A1 - Resources", "randomJokes.txt")
+FONT = "Arial"
+
+BG, CARD = "#1e1e2f", "#2a2a40"
+TEXT, SUBTEXT, ACCENT = "#f5f5f5", "#b8b8d0", "#ffd166"
+GOOD, BAD = "#06d6a0", "#ef476f"
+BTN, BTN_HOVER = "#4361ee", "#3a56d4"
+
+
+def load_jokes():
+    jokes = []
+    with open(JOKES_FILE, encoding="utf-8") as file:
+        for line in file:
+            line = line.strip()
+            if "?" in line:
+                setup, punchline = line.split("?", 1)
+                jokes.append((setup + "?", punchline.strip()))
+    return jokes
+
+
+class AlexaJokes:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Alexa Jokes")
+        self.root.minsize(400, 420)
+        self.root.configure(bg=BG)
+
+        self.normal_width, self.normal_height = 440, 460
+        self.center_window(self.normal_width, self.normal_height)
+
+        try:
+            self.jokes = load_jokes()
+        except FileNotFoundError:
+            self.jokes = []
+
+        self.setup = ""
+        self.punchline = ""
+        self.fullscreen = False
+
+        self.card = tk.Frame(self.root, bg=CARD)
+        self.card.pack(fill="both", expand=True, padx=10, pady=10)
+
+        self.frame = tk.Frame(self.card, padx=16, pady=14, bg=CARD)
+        self.frame.place(relx=0.5, rely=0.5, anchor="center", relwidth=1.0)
+
+        self.root.bind("<F11>", lambda _: self.toggle_fullscreen())
+        self.root.bind("<Escape>", lambda _: self.exit_fullscreen())
+        self.root.bind("<Configure>", self.update_wraplength)
+
+        tk.Label(self.frame, text="ALEXA JOKES", bg=CARD, fg=ACCENT, font=(FONT, 20, "bold")).pack(pady=(4, 10))
+
+        btn_opts = {
+            "width": 22,
+            "font": (FONT, 11, "bold"),
+            "bg": BTN,
+            "fg": "white",
+            "activebackground": BTN_HOVER,
+            "activeforeground": "white",
+            "disabledforeground": SUBTEXT,
+            "relief": "flat",
+            "cursor": "hand2",
+        }
+
+        self.alexa_button = tk.Button(self.frame, text="Alexa tell me a Joke", command=self.tell_joke, **btn_opts)
+        self.alexa_button.pack(pady=4)
+
+        self.setup_label = tk.Label(
+            self.frame, text="Press the button above.", font=(FONT, 15, "bold"),
+            bg=CARD, fg=SUBTEXT, wraplength=380
+        )
+        self.setup_label.pack(pady=(12, 4))
+
+        self.punchline_label = tk.Label(
+            self.frame, font=(FONT, 13), bg=CARD, fg=GOOD, wraplength=380
+        )
+        self.punchline_label.pack(pady=4)
+
+        self.punchline_button = tk.Button(
+            self.frame, text="Show Punchline", state="disabled", command=self.show_punchline, **btn_opts
+        )
+        self.punchline_button.pack(pady=4)
+
+        self.next_button = tk.Button(
+            self.frame, text="Next Joke", state="disabled", command=self.tell_joke, **btn_opts
+        )
+        self.next_button.pack(pady=4)
+
+        tk.Button(
+            self.frame, text="Quit", width=22, font=(FONT, 11, "bold"),
+            bg=BAD, fg="white", activebackground=BAD, relief="flat", cursor="hand2",
+            command=self.root.destroy
+        ).pack(pady=4)
+
+        tk.Label(
+            self.frame, text="Press F11 for full screen, Esc to leave it.",
+            font=(FONT, 9), bg=CARD, fg=SUBTEXT
+        ).pack(pady=(8, 0))
+
+    def center_window(self, width, height):
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        x = max(0, (screen_w - width) // 2)
+        y = max(0, (screen_h - height) // 2)
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+
+    def fill_screen_centered(self):
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        self.root.geometry(f"{screen_w}x{screen_h}+0+0")
+
+    def update_wraplength(self, event):
+        if event.widget is self.root:
+            wrap = max(260, event.width - 80)
+            self.setup_label.config(wraplength=wrap)
+            self.punchline_label.config(wraplength=wrap)
+
+    def toggle_fullscreen(self):
+        self.fullscreen = not self.fullscreen
+        self.root.attributes("-fullscreen", self.fullscreen)
+        if self.fullscreen:
+            self.fill_screen_centered()
+        else:
+            self.center_window(self.normal_width, self.normal_height)
+
+    def exit_fullscreen(self):
+        self.fullscreen = False
+        self.root.attributes("-fullscreen", False)
+        self.center_window(self.normal_width, self.normal_height)
+
+    def tell_joke(self):
+        if not self.jokes:
+            self.setup_label.config(text="No jokes found. Check A1 - Resources/randomJokes.txt.", fg=BAD)
+            return
+        self.setup, self.punchline = random.choice(self.jokes)
+        self.setup_label.config(text=self.setup, fg=ACCENT)
+        self.punchline_label.config(text="")
+        self.punchline_button.config(state="normal")
+        self.next_button.config(state="normal")
+
+    def show_punchline(self):
+        self.punchline_label.config(text=self.punchline)
+        self.punchline_button.config(state="disabled")
+
+
+def main():
+    root = tk.Tk()
+    AlexaJokes(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
