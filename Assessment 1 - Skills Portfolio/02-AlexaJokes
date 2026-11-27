@@ -1,156 +1,268 @@
 import os
 import random
 import tkinter as tk
+import tkinter.font as tkfont
 
-JOKES_FILE = os.path.join(os.path.dirname(__file__), "A1 - Resources", "randomJokes.txt")
-FONT = "Arial"
+JOKES_FILE = os.path.join(os.path.dirname(__file__), "A1 - Resources",
+                          "randomJokes.txt")
 
-BG, CARD = "#1e1e2f", "#2a2a40"
-TEXT, SUBTEXT, ACCENT = "#f5f5f5", "#b8b8d0", "#ffd166"
-GOOD, BAD = "#06d6a0", "#ef476f"
-BTN, BTN_HOVER = "#4361ee", "#3a56d4"
+FONT_SIZES = {"status": (11, "normal"), "chat": (14, "normal"),
+              "button": (12, "bold"), "small": (10, "normal")}
+BASE_WIDTH = 520
+BASE_HEIGHT = 640
+RING_SIZE = 100
+WRAP = 380
+PULSE_MS = 150
+THINK_MS = 900
+
+BG = "#071018" # black
+CARD = "#12202d" # dark blue
+TEXT = "#ffffff" # white
+SUBTEXT = "#8aa4b8" # grey
+ALEXA = "#00caff" # light blue
+ALEXA_HOVER = "#5ddcff" # light blue
+RING_DIM = "#0a5c78" # dark blue
+BTN = "#2d3f52" # dark blue
+BTN_HOVER = "#3d5670" # blue
+ORANGE = "#ff9900" # orange
+BAD = "#ff5c5c" # red
+BAD_HOVER = "#ff8a8a" # light red
 
 
-def load_jokes():
-    jokes = []
-    with open(JOKES_FILE, encoding="utf-8") as file:
-        for line in file:
-            line = line.strip()
-            if "?" in line:
-                setup, punchline = line.split("?", 1)
-                jokes.append((setup + "?", punchline.strip()))
-    return jokes
+def loadJokes():
+  jokes = []
+  with open(JOKES_FILE, encoding="utf-8") as file:
+    for line in file:
+      line = line.strip()
+      if "?" in line:
+        setup, punchline = line.split("?", 1)
+        jokes.append((setup + "?", punchline.strip()))
+  return jokes
+
+
+def hoverButton(button, color):
+  if str(button["state"]) == "normal":
+    button.config(bg=color)
+
+
+def makeButton(parent, text, font, command, bg=BTN, fg=TEXT, hover=BTN_HOVER):
+  button = tk.Button(parent, text=text, font=font, command=command,
+                     bg=bg, fg=fg, activebackground=hover,
+                     activeforeground=fg, disabledforeground=SUBTEXT,
+                     relief="flat", cursor="hand2", pady=6, takefocus=0)
+  button.bind("<Enter>", lambda event: hoverButton(button, hover))
+  button.bind("<Leave>", lambda event: button.config(bg=bg))
+  return button
+
+
+def pickFont():
+  if "SF Pro Display" in tkfont.families():
+    return "SF Pro Display"
+  return tkfont.nametofont("TkDefaultFont").actual("family")
 
 
 class AlexaJokes:
-    def __init__(self, root):
-        self.root = root
-        self.root.title("Alexa Jokes")
-        self.root.minsize(400, 420)
-        self.root.configure(bg=BG)
+  def __init__(self, root):
+    self.root = root
+    self.root.title("Alexa Jokes")
+    self.root.geometry(f"{BASE_WIDTH}x{BASE_HEIGHT}")
+    self.root.minsize(BASE_WIDTH, BASE_HEIGHT)
+    self.root.configure(bg=BG)
 
-        self.normal_width, self.normal_height = 440, 460
-        self.center_window(self.normal_width, self.normal_height)
+    try:
+      self.jokes = loadJokes()
+    except FileNotFoundError:
+      self.jokes = []
+    self.unseen = []
+    self.setup = ""
+    self.punchline = ""
+    self.busy = False
+    self.fullscreen = False
+    self.scale = 1
 
-        try:
-            self.jokes = load_jokes()
-        except FileNotFoundError:
-            self.jokes = []
+    family = pickFont()
+    self.fonts = {}
+    for name, (size, weight) in FONT_SIZES.items():
+      self.fonts[name] = tkfont.Font(family=family, size=size, weight=weight)
 
-        self.setup = ""
-        self.punchline = ""
-        self.fullscreen = False
+    self.card = tk.Frame(self.root, bg=CARD)
+    self.card.pack(fill="both", expand=True, padx=10, pady=10)
+    self.frame = tk.Frame(self.card, padx=20, pady=15, bg=CARD)
+    self.frame.pack(expand=True)
 
-        self.card = tk.Frame(self.root, bg=CARD)
-        self.card.pack(fill="both", expand=True, padx=10, pady=10)
+    self.canvas = tk.Canvas(self.frame, bg=CARD, highlightthickness=0)
+    self.canvas.pack(pady=(5, 5))
+    self.ring = self.canvas.create_oval(0, 0, 0, 0, outline=RING_DIM)
+    self.inner = self.canvas.create_oval(0, 0, 0, 0, outline=RING_DIM)
 
-        self.frame = tk.Frame(self.card, padx=16, pady=14, bg=CARD)
-        self.frame.place(relx=0.5, rely=0.5, anchor="center", relwidth=1.0)
+    self.status_label = tk.Label(self.frame, text="Alexa is waiting...",
+                                 bg=CARD, fg=SUBTEXT,
+                                 font=self.fonts["status"])
+    self.status_label.pack(pady=(0, 10))
 
-        self.root.bind("<F11>", lambda _: self.toggle_fullscreen())
-        self.root.bind("<Escape>", lambda _: self.exit_fullscreen())
-        self.root.bind("<Configure>", self.update_wraplength)
+    self.you_label = tk.Label(self.frame, bg=CARD, fg=TEXT, width=24,
+                              height=1, padx=12, pady=6,
+                              font=self.fonts["chat"])
+    self.you_label.pack(anchor="e", pady=3)
 
-        tk.Label(self.frame, text="ALEXA JOKES", bg=CARD, fg=ACCENT, font=(FONT, 20, "bold")).pack(pady=(4, 10))
+    self.alexa_label = tk.Label(self.frame, bg=CARD, fg=BG, width=38,
+                                height=3, padx=12, pady=6, anchor="w",
+                                justify="left", wraplength=WRAP,
+                                font=self.fonts["chat"])
+    self.alexa_label.pack(anchor="w", pady=3)
 
-        btn_opts = {
-            "width": 22,
-            "font": (FONT, 11, "bold"),
-            "bg": BTN,
-            "fg": "white",
-            "activebackground": BTN_HOVER,
-            "activeforeground": "white",
-            "disabledforeground": SUBTEXT,
-            "relief": "flat",
-            "cursor": "hand2",
-        }
+    self.punchline_label = tk.Label(self.frame, bg=CARD, fg=BG, width=38,
+                                    height=3, padx=12, pady=6, anchor="w",
+                                    justify="left", wraplength=WRAP,
+                                    font=self.fonts["chat"])
+    self.punchline_label.pack(anchor="w", pady=3)
 
-        self.alexa_button = tk.Button(self.frame, text="Alexa tell me a Joke", command=self.tell_joke, **btn_opts)
-        self.alexa_button.pack(pady=4)
+    self.alexa_button = makeButton(
+      self.frame, "Alexa tell me a Joke", self.fonts["button"],
+      lambda: self.tellJoke("Alexa, tell me a joke."),
+      bg=ALEXA, fg=BG, hover=ALEXA_HOVER)
+    self.alexa_button.pack(fill="x", pady=(10, 5))
 
-        self.setup_label = tk.Label(
-            self.frame, text="Press the button above.", font=(FONT, 15, "bold"),
-            bg=CARD, fg=SUBTEXT, wraplength=380
-        )
-        self.setup_label.pack(pady=(12, 4))
+    self.row = tk.Frame(self.frame, bg=CARD)
+    self.row.pack(fill="x")
+    self.row.columnconfigure(0, weight=1, uniform="buttons")
+    self.row.columnconfigure(1, weight=1, uniform="buttons")
 
-        self.punchline_label = tk.Label(
-            self.frame, font=(FONT, 13), bg=CARD, fg=GOOD, wraplength=380
-        )
-        self.punchline_label.pack(pady=4)
+    self.punchline_button = makeButton(
+      self.row, "Show Punchline", self.fonts["button"], self.showPunchline)
+    self.punchline_button.config(state="disabled")
 
-        self.punchline_button = tk.Button(
-            self.frame, text="Show Punchline", state="disabled", command=self.show_punchline, **btn_opts
-        )
-        self.punchline_button.pack(pady=4)
+    self.next_button = makeButton(
+      self.row, "Next Joke", self.fonts["button"],
+      lambda: self.tellJoke("Another one, please!"))
+    self.next_button.config(state="disabled")
 
-        self.next_button = tk.Button(
-            self.frame, text="Next Joke", state="disabled", command=self.tell_joke, **btn_opts
-        )
-        self.next_button.pack(pady=4)
+    self.arrangeButtons(False)
 
-        tk.Button(
-            self.frame, text="Quit", width=22, font=(FONT, 11, "bold"),
-            bg=BAD, fg="white", activebackground=BAD, relief="flat", cursor="hand2",
-            command=self.root.destroy
-        ).pack(pady=4)
+    makeButton(self.frame, "Quit", self.fonts["button"], self.root.destroy,
+               bg=BAD, fg=BG, hover=BAD_HOVER).pack(fill="x", pady=(5, 0))
 
-        tk.Label(
-            self.frame, text="Press F11 for full screen, Esc to leave it.",
-            font=(FONT, 9), bg=CARD, fg=SUBTEXT
-        ).pack(pady=(8, 0))
+    tk.Label(self.frame,
+             text="Enter: joke   Space: punchline   F11: full screen   "
+                  "Esc: leave",
+             font=self.fonts["small"], bg=CARD,
+             fg=SUBTEXT).pack(pady=(10, 0))
 
-    def center_window(self, width, height):
-        screen_w = self.root.winfo_screenwidth()
-        screen_h = self.root.winfo_screenheight()
-        x = max(0, (screen_w - width) // 2)
-        y = max(0, (screen_h - height) // 2)
-        self.root.geometry(f"{width}x{height}+{x}+{y}")
+    self.root.bind("<Return>", lambda event: self.askJoke())
+    self.root.bind("<space>", lambda event: self.showPunchline())
+    self.root.bind("<F11>", lambda event: self.toggleFullscreen())
+    self.root.bind("<Escape>", lambda event: self.exitFullscreen())
+    self.root.bind("<Configure>", lambda event: self.scaleFonts(event))
 
-    def fill_screen_centered(self):
-        screen_w = self.root.winfo_screenwidth()
-        screen_h = self.root.winfo_screenheight()
-        self.root.geometry(f"{screen_w}x{screen_h}+0+0")
+    self.drawRing()
 
-    def update_wraplength(self, event):
-        if event.widget is self.root:
-            wrap = max(260, event.width - 80)
-            self.setup_label.config(wraplength=wrap)
-            self.punchline_label.config(wraplength=wrap)
+    if not self.jokes:
+      self.status_label.config(text="Alexa could not find her jokes.")
+      self.alexa_label.config(
+        text="No jokes found. Check A1 - Resources/randomJokes.txt.",
+        bg=BAD)
+      self.alexa_button.config(state="disabled")
 
-    def toggle_fullscreen(self):
-        self.fullscreen = not self.fullscreen
-        self.root.attributes("-fullscreen", self.fullscreen)
-        if self.fullscreen:
-            self.fill_screen_centered()
-        else:
-            self.center_window(self.normal_width, self.normal_height)
+  def arrangeButtons(self, punchline_visible):
+    if punchline_visible:
+      self.punchline_button.grid(row=0, column=0, sticky="ew", padx=(0, 3))
+      self.next_button.grid(row=0, column=1, sticky="ew", padx=(3, 0))
+    else:
+      self.punchline_button.grid_remove()
+      self.next_button.grid(row=0, column=0, columnspan=2, sticky="ew")
 
-    def exit_fullscreen(self):
-        self.fullscreen = False
-        self.root.attributes("-fullscreen", False)
-        self.center_window(self.normal_width, self.normal_height)
+  def toggleFullscreen(self):
+    self.fullscreen = not self.fullscreen
+    self.root.attributes("-fullscreen", self.fullscreen)
 
-    def tell_joke(self):
-        if not self.jokes:
-            self.setup_label.config(text="No jokes found. Check A1 - Resources/randomJokes.txt.", fg=BAD)
-            return
-        self.setup, self.punchline = random.choice(self.jokes)
-        self.setup_label.config(text=self.setup, fg=ACCENT)
-        self.punchline_label.config(text="")
-        self.punchline_button.config(state="normal")
-        self.next_button.config(state="normal")
+  def exitFullscreen(self):
+    self.fullscreen = False
+    self.root.attributes("-fullscreen", False)
 
-    def show_punchline(self):
-        self.punchline_label.config(text=self.punchline)
-        self.punchline_button.config(state="disabled")
+  def scaleFonts(self, event):
+    if event.widget != self.root:
+      return
+    self.scale = max(1, min(event.width / BASE_WIDTH,
+                            event.height / BASE_HEIGHT))
+    for name, font in self.fonts.items():
+      font.configure(size=round(FONT_SIZES[name][0] * self.scale))
+    for label in (self.alexa_label, self.punchline_label):
+      label.config(wraplength=int(WRAP * self.scale))
+    self.drawRing()
+
+  def drawRing(self):
+    size = round(RING_SIZE * self.scale)
+    gap = size // 8
+    self.canvas.config(width=size, height=size)
+    self.canvas.coords(self.ring, gap, gap, size - gap, size - gap)
+    self.canvas.coords(self.inner, gap * 2, gap * 2,
+                       size - gap * 2, size - gap * 2)
+    self.canvas.itemconfig(self.ring, width=max(4, size // 12))
+    self.canvas.itemconfig(self.inner, width=2)
+
+  def pulseRing(self, step):
+    if step > 0:
+      if step % 2 == 0:
+        self.canvas.itemconfig(self.ring, outline=ALEXA)
+      else:
+        self.canvas.itemconfig(self.ring, outline=RING_DIM)
+      self.root.after(PULSE_MS, self.pulseRing, step - 1)
+    else:
+      self.canvas.itemconfig(self.ring, outline=ALEXA)
+
+  def askJoke(self):
+    if self.setup == "":
+      self.tellJoke("Alexa, tell me a joke.")
+    else:
+      self.tellJoke("Another one, please!")
+
+  def tellJoke(self, request):
+    if self.busy or not self.jokes:
+      return
+
+    self.busy = True
+    self.you_label.config(text=request, bg=BTN)
+    self.alexa_label.config(text="...", bg=ALEXA)
+    self.punchline_label.config(text="", bg=CARD)
+    self.status_label.config(text="Alexa is thinking...")
+    for button in (self.alexa_button, self.punchline_button,
+                   self.next_button):
+      button.config(state="disabled")
+    self.arrangeButtons(False)
+    self.pulseRing(THINK_MS // PULSE_MS)
+    self.root.after(THINK_MS, self.sayJoke)
+
+  def sayJoke(self):
+    if not self.unseen:
+      self.unseen = list(self.jokes)
+    joke = random.choice(self.unseen)
+    self.unseen.remove(joke)
+    self.setup, self.punchline = joke
+
+    self.alexa_label.config(text=self.setup)
+    self.status_label.config(text="Ready for the punchline?")
+    for button in (self.alexa_button, self.punchline_button,
+                   self.next_button):
+      button.config(state="normal")
+    self.arrangeButtons(True)
+    self.busy = False
+
+  def showPunchline(self):
+    if self.punchline_button["state"] != "normal":
+      return
+
+    self.punchline_label.config(text=self.punchline, bg=ORANGE)
+    self.status_label.config(text="Alexa is laughing!")
+    self.punchline_button.config(state="disabled")
+    self.arrangeButtons(False)
+    self.pulseRing(5)
 
 
 def main():
-    root = tk.Tk()
-    AlexaJokes(root)
-    root.mainloop()
+  root = tk.Tk()
+  AlexaJokes(root)
+  root.mainloop()
 
 
 if __name__ == "__main__":
-    main()
+  main()
