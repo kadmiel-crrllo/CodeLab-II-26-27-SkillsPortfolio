@@ -1,0 +1,549 @@
+import os
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import messagebox
+
+STUDENT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "A1 - Resources", "studentMarks.txt")
+
+COURSEWORK_MAX = 20
+COURSEWORK_COUNT = 3
+EXAM_MAX = 100
+TOTAL_MAX = COURSEWORK_MAX * COURSEWORK_COUNT + EXAM_MAX
+
+FONT = "Courier New"
+BASE_WIDTH = 640
+BASE_HEIGHT = 680
+
+BG = "#0d0221" # black
+CARD = "#1b0b3a" # dark purple
+TEXT = "#ffffff" # white
+SUBTEXT = "#a29bfe" # light purple
+ACCENT = "#ffe600" # yellow
+GOOD = "#39ff14" # green
+BAD = "#ff2e63" # red
+WARN = "#ff9f1c" # orange
+BTN = "#7b2ff7" # purple
+BTN_HOVER = "#5e17d6" # dark purple
+
+# each field of a record: key, label shown to the user
+FIELDS = [("code", "STUDENT CODE (1000-9999)"),
+          ("name", "NAME"),
+          ("cw1", f"COURSEWORK 1 (0-{COURSEWORK_MAX})"),
+          ("cw2", f"COURSEWORK 2 (0-{COURSEWORK_MAX})"),
+          ("cw3", f"COURSEWORK 3 (0-{COURSEWORK_MAX})"),
+          ("exam", f"EXAM (0-{EXAM_MAX})")]
+
+SORT_OPTIONS = {1: "NAME", 2: "STUDENT CODE", 3: "OVERALL PERCENTAGE"}
+
+
+def loadStudents():
+# reads the records from the file, skips the count on line 1
+  students = []
+  with open(STUDENT_FILE, encoding="utf-8") as file:
+    lines = file.read().splitlines()
+  for line in lines[1:]:
+    if line.strip() == "":
+      continue
+    code, name, cw1, cw2, cw3, exam = line.strip().split(",")
+    students.append({"code": int(code), "name": name, "cw1": int(cw1),
+                     "cw2": int(cw2), "cw3": int(cw3), "exam": int(exam)})
+  return students
+
+
+def saveStudents(students):
+# rewrites the whole file so adds, deletes and updates are saved
+  with open(STUDENT_FILE, "w", encoding="utf-8") as file:
+    file.write(f"{len(students)}\n")
+    for s in students:
+      file.write(f"{s['code']},{s['name']},{s['cw1']},{s['cw2']},"
+                 f"{s['cw3']},{s['exam']}\n")
+
+
+def coursework(student):
+# adds up the three coursework marks
+  return student["cw1"] + student["cw2"] + student["cw3"]
+
+
+def percentage(student):
+# overall mark as a percentage of the 160 marks available
+  return (coursework(student) + student["exam"]) / TOTAL_MAX * 100
+
+
+def getGrade(mark):
+# converts a percentage into a lettered grade
+  if mark >= 70:
+    return "A"
+  if mark >= 60:
+    return "B"
+  if mark >= 50:
+    return "C"
+  if mark >= 40:
+    return "D"
+  return "F"
+
+
+def recordText(student):
+# builds the text for one student, every screen uses this format
+  mark = percentage(student)
+  return (f"Name: {student['name']}\n"
+          f"Student number: {student['code']}\n"
+          f"Total coursework mark: {coursework(student)}\n"
+          f"Exam mark: {student['exam']}\n"
+          f"Overall percentage: {mark:.1f}%\n"
+          f"Grade: {getGrade(mark)}\n")
+
+
+def allRecordsText(students):
+# builds every record followed by the class summary
+  if not students:
+    return "No student records."
+  text = ""
+  for student in students:
+    text += recordText(student) + "\n"
+  average = sum(percentage(s) for s in students) / len(students)
+  text += f"Number of students: {len(students)}\n"
+  text += f"Average percentage: {average:.1f}%"
+  return text
+
+
+def findMatches(students, query):
+# finds students by name (or part of one) and/or student code
+  query = query.strip().lower()
+  parts = query.split()
+  matches = []
+  for s in students:
+    name = s["name"].lower()
+    code = str(s["code"])
+    if query in name or query == code:
+      matches.append(s)
+    elif parts and all(p in name or p == code for p in parts):
+      matches.append(s)
+  return matches
+
+
+def validateField(key, text, students, ignore=None):
+# checks one input, returns the value and an error message
+  text = text.strip()
+  if key == "name":
+    if text == "":
+      return None, "Name cannot be empty."
+    if "," in text:
+      return None, "Name cannot contain a comma."
+    return text, ""
+
+  try:
+    value = int(text)
+  except ValueError:
+    return None, "Enter a whole number."
+
+  if key == "code":
+    if not 1000 <= value <= 9999:
+      return None, "Code must be 1000 to 9999."
+    for s in students:
+      if s["code"] == value and s is not ignore:
+        return None, "That code is already used."
+  elif key == "exam":
+    if not 0 <= value <= EXAM_MAX:
+      return None, f"Exam must be 0 to {EXAM_MAX}."
+  elif not 0 <= value <= COURSEWORK_MAX:
+    return None, f"Mark must be 0 to {COURSEWORK_MAX}."
+  return value, ""
+
+
+class StudentManager:
+  def __init__(self, root):
+    self.root = root
+    self.root.title("Student Manager")
+    self.root.geometry(f"{BASE_WIDTH}x{BASE_HEIGHT}")
+    self.root.minsize(BASE_WIDTH, BASE_HEIGHT)
+    self.root.configure(bg=BG)
+
+    self.students = []
+    self.selected = None # the student found by a search
+    self.fullscreen = False
+    self.scale = 1
+    self.fonts = {}
+    self.feedback_label = None
+    self.text_box = None
+    self.action_button = None
+    self.search_entry = None
+    self.value_entry = None
+    self.add_entries = {}
+    self.sort_var = tk.IntVar(value=1)
+    self.order_var = tk.IntVar(value=1)
+    self.field_var = tk.StringVar(value="code")
+
+    self.card = tk.Frame(self.root, bg=CARD)
+    self.card.pack(fill="both", expand=True, padx=10, pady=10)
+    self.frame = tk.Frame(self.card, padx=20, pady=15, bg=CARD)
+    self.frame.pack(expand=True)
+
+    self.root.bind("<F11>", lambda event: self.toggleFullscreen())
+    self.root.bind("<Escape>", lambda event: self.exitFullscreen())
+    self.root.bind("<Configure>", lambda event: self.scaleFonts(event))
+
+    try:
+      self.students = loadStudents()
+    except FileNotFoundError:
+      self.displayError()
+      return
+    self.displayMenu()
+
+  def toggleFullscreen(self):
+    self.fullscreen = not self.fullscreen
+    self.root.attributes("-fullscreen", self.fullscreen)
+
+  def exitFullscreen(self):
+    self.fullscreen = False
+    self.root.attributes("-fullscreen", False)
+
+  def getFont(self, size, style="normal"):
+    if (size, style) not in self.fonts:
+      self.fonts[(size, style)] = tkfont.Font(
+        family=FONT, size=round(size * self.scale), weight=style)
+    return self.fonts[(size, style)]
+
+  def scaleFonts(self, event):
+    if event.widget != self.root:
+      return
+    self.scale = max(1, min(event.width / BASE_WIDTH,
+                            event.height / BASE_HEIGHT))
+    for (size, style), font in self.fonts.items():
+      font.configure(size=round(size * self.scale))
+    if self.feedback_label is not None and self.feedback_label.winfo_exists():
+      self.feedback_label.config(wraplength=int(480 * self.scale))
+
+  def clearFrame(self):
+  # removes everything from the screen
+    for widget in self.frame.winfo_children():
+      widget.destroy()
+    self.feedback_label = None
+    self.text_box = None
+    self.action_button = None
+
+  def makeTitle(self, text):
+  # adds a heading to the screen
+    tk.Label(self.frame, text=text, bg=CARD, fg=ACCENT,
+             font=self.getFont(20, "bold")).pack(pady=(0, 8))
+
+  def makeButton(self, text, command, bg=BTN, fg="white",
+                 hover=BTN_HOVER, width=26):
+  # creates a styled button, the caller places it
+    return tk.Button(self.frame, text=text, width=width,
+                     font=self.getFont(11, "bold"), bg=bg, fg=fg,
+                     activebackground=hover, activeforeground=fg,
+                     disabledforeground=SUBTEXT, relief="flat",
+                     cursor="hand2", command=command)
+
+  def makeEntry(self, parent, width=24):
+  # creates a styled entry box
+    return tk.Entry(parent, font=self.getFont(13), width=width,
+                    justify="center", bg=BG, fg=GOOD,
+                    insertbackground=GOOD, relief="flat")
+
+  def makeFeedback(self):
+  # creates the label that shows messages
+    self.feedback_label = tk.Label(self.frame, font=self.getFont(11, "bold"),
+                                   wraplength=int(480 * self.scale),
+                                   bg=CARD, fg=TEXT)
+    self.feedback_label.pack(pady=4)
+
+  def say(self, message, color=TEXT):
+  # shows a message in the feedback label
+    self.feedback_label.config(text=message, fg=color)
+
+  def makeTextBox(self, height):
+  # scrolling box that shows records, can't be typed in
+    holder = tk.Frame(self.frame, bg=CARD)
+    holder.pack(pady=6)
+    scrollbar = tk.Scrollbar(holder)
+    scrollbar.pack(side="right", fill="y")
+    self.text_box = tk.Text(holder, width=50, height=height, wrap="word",
+                            font=self.getFont(10), bg=BG, fg=TEXT,
+                            relief="flat", padx=8, pady=6, state="disabled",
+                            yscrollcommand=scrollbar.set)
+    self.text_box.pack(side="left")
+    scrollbar.config(command=self.text_box.yview)
+
+  def setText(self, content):
+  # replaces the text shown in the box
+    self.text_box.config(state="normal")
+    self.text_box.delete("1.0", tk.END)
+    self.text_box.insert("1.0", content)
+    self.text_box.config(state="disabled")
+
+  def displayError(self):
+  # shown when the students file can't be found
+    self.clearFrame()
+    self.makeTitle("FILE NOT FOUND")
+    tk.Label(self.frame, text="Could not find\nA1 - Resources/studentMarks.txt",
+             bg=CARD, fg=BAD, font=self.getFont(12)).pack(pady=10)
+    self.makeButton("QUIT", self.root.destroy, bg=BAD).pack(pady=5)
+
+  def displayMenu(self):
+  # shows the main menu
+    self.clearFrame()
+    self.selected = None
+    self.makeTitle("STUDENT MANAGER")
+    tk.Label(self.frame, text=f"{len(self.students)} RECORDS LOADED",
+             bg=CARD, fg=SUBTEXT,
+             font=self.getFont(11)).pack(pady=(0, 10))
+
+    items = [("1. VIEW ALL RECORDS", self.displayAll),
+             ("2. VIEW ONE STUDENT", lambda: self.displaySearch("view")),
+             ("3. HIGHEST SCORE", self.displayHighest),
+             ("4. LOWEST SCORE", self.displayLowest),
+             ("5. SORT RECORDS", self.displaySort),
+             ("6. ADD A STUDENT", self.displayAdd),
+             ("7. DELETE A STUDENT", lambda: self.displaySearch("delete")),
+             ("8. UPDATE A STUDENT", lambda: self.displaySearch("update"))]
+    for text, command in items:
+      self.makeButton(text, command).pack(pady=3)
+    self.makeButton("QUIT", self.root.destroy, bg=BAD).pack(pady=(10, 0))
+
+  def displayResult(self, title, content):
+  # shows a title and text, used by menu items 1, 3 and 4
+    self.clearFrame()
+    self.makeTitle(title)
+    self.makeTextBox(18)
+    self.setText(content)
+    self.makeButton("BACK", self.displayMenu).pack(pady=(8, 0))
+
+  def displayAll(self):
+  # menu item 1, shows every record and the summary
+    self.displayResult("ALL RECORDS", allRecordsText(self.students))
+
+  def displayHighest(self):
+  # menu item 3, shows the highest overall mark
+    if not self.students:
+      self.displayResult("HIGHEST SCORE", "No student records.")
+      return
+    best = max(self.students, key=percentage)
+    self.displayResult("HIGHEST SCORE", recordText(best))
+
+  def displayLowest(self):
+  # menu item 4, shows the lowest overall mark
+    if not self.students:
+      self.displayResult("LOWEST SCORE", "No student records.")
+      return
+    worst = min(self.students, key=percentage)
+    self.displayResult("LOWEST SCORE", recordText(worst))
+
+  def displaySearch(self, mode):
+  # search screen used by view, delete and update
+    self.clearFrame()
+    self.selected = None
+    titles = {"view": "VIEW A STUDENT", "delete": "DELETE A STUDENT",
+              "update": "UPDATE A STUDENT"}
+    self.makeTitle(titles[mode])
+    tk.Label(self.frame, text="ENTER NAME AND/OR CODE", bg=CARD, fg=SUBTEXT,
+             font=self.getFont(11)).pack()
+
+    self.search_entry = self.makeEntry(self.frame)
+    self.search_entry.pack(pady=6)
+    self.search_entry.bind("<Return>", lambda event: self.findStudent())
+    self.search_entry.focus_set()
+
+    self.makeButton("FIND", self.findStudent, bg=GOOD, fg="black",
+                    hover=GOOD).pack(pady=4)
+    self.makeFeedback()
+    self.makeTextBox(8)
+
+    if mode == "delete":
+      self.action_button = self.makeButton("DELETE THIS STUDENT",
+                                           self.deleteSelected, bg=BAD)
+    elif mode == "update":
+      self.action_button = self.makeButton("UPDATE THIS STUDENT",
+                                           self.displayUpdate)
+    if self.action_button is not None:
+      self.action_button.config(state="disabled")
+      self.action_button.pack(pady=4)
+
+    self.makeButton("BACK", self.displayMenu).pack(pady=(6, 0))
+
+  def findStudent(self):
+  # looks up the typed name or code and shows the match
+    query = self.search_entry.get().strip()
+    self.selected = None
+    if self.action_button is not None:
+      self.action_button.config(state="disabled")
+
+    if query == "":
+      self.setText("")
+      self.say("ENTER A NAME OR CODE.", WARN)
+      return
+
+    matches = findMatches(self.students, query)
+    if not matches:
+      self.setText("")
+      self.say("NO STUDENT FOUND.", BAD)
+    elif len(matches) > 1:
+      names = "\n".join(f"{s['code']} - {s['name']}" for s in matches)
+      self.setText(names)
+      self.say("MORE THAN ONE MATCH. ENTER A CODE.", WARN)
+    else:
+      self.selected = matches[0]
+      self.setText(recordText(self.selected))
+      self.say("FOUND!", GOOD)
+      if self.action_button is not None:
+        self.action_button.config(state="normal")
+
+  def displaySort(self):
+  # menu item 5, choose how to sort
+    self.clearFrame()
+    self.makeTitle("SORT RECORDS")
+
+    options = tk.Frame(self.frame, bg=CARD)
+    options.pack(pady=4)
+    tk.Label(options, text="SORT BY", bg=CARD, fg=SUBTEXT,
+             font=self.getFont(11, "bold")).grid(row=0, column=0, padx=20)
+    tk.Label(options, text="ORDER", bg=CARD, fg=SUBTEXT,
+             font=self.getFont(11, "bold")).grid(row=0, column=1, padx=20)
+
+    for number, name in SORT_OPTIONS.items():
+      tk.Radiobutton(options, text=name, font=self.getFont(10), anchor="w",
+                     variable=self.sort_var, value=number, bg=CARD, fg=TEXT,
+                     activebackground=CARD, activeforeground=TEXT,
+                     selectcolor=BG, cursor="hand2", width=20
+                     ).grid(row=number, column=0, padx=10, sticky="w")
+
+    for number, name in {1: "ASCENDING", 2: "DESCENDING"}.items():
+      tk.Radiobutton(options, text=name, font=self.getFont(10), anchor="w",
+                     variable=self.order_var, value=number, bg=CARD, fg=TEXT,
+                     activebackground=CARD, activeforeground=TEXT,
+                     selectcolor=BG, cursor="hand2", width=14
+                     ).grid(row=number, column=1, padx=10, sticky="w")
+
+    self.makeButton("SORT", self.sortRecords, bg=GOOD, fg="black",
+                    hover=GOOD).pack(pady=6)
+    self.makeTextBox(14)
+    self.setText("Choose how to sort, then press SORT.")
+    self.makeButton("BACK", self.displayMenu).pack(pady=(6, 0))
+
+  def sortRecords(self):
+  # sorts a copy of the list and shows it
+    choice = self.sort_var.get()
+    if choice == 1:
+      key = lambda s: s["name"].lower()
+    elif choice == 2:
+      key = lambda s: s["code"]
+    else:
+      key = percentage
+
+    # sorted() makes a new list, so the order in the file is unchanged
+    result = sorted(self.students, key=key,
+                    reverse=(self.order_var.get() == 2))
+    self.setText(allRecordsText(result))
+
+  def displayAdd(self):
+  # menu item 6, form for a new student
+    self.clearFrame()
+    self.makeTitle("ADD A STUDENT")
+
+    form = tk.Frame(self.frame, bg=CARD)
+    form.pack(pady=4)
+    self.add_entries = {}
+    for row, (key, label) in enumerate(FIELDS):
+      tk.Label(form, text=label, bg=CARD, fg=SUBTEXT, anchor="w",
+               font=self.getFont(10)).grid(row=row, column=0, sticky="w",
+                                           padx=(0, 10), pady=4)
+      entry = self.makeEntry(form, width=18)
+      entry.grid(row=row, column=1, pady=4)
+      self.add_entries[key] = entry
+    self.add_entries["code"].focus_set()
+
+    self.makeButton("ADD STUDENT", self.addStudent, bg=GOOD, fg="black",
+                    hover=GOOD).pack(pady=(10, 4))
+    self.makeFeedback()
+    self.makeButton("BACK", self.displayMenu).pack(pady=(6, 0))
+
+  def addStudent(self):
+  # checks every field then adds and saves the record
+    record = {}
+    for key, label in FIELDS:
+      value, error = validateField(key, self.add_entries[key].get(),
+                                   self.students)
+      if error != "":
+        self.say(f"{label}: {error}", WARN)
+        self.add_entries[key].focus_set()
+        return
+      record[key] = value
+
+    self.students.append(record)
+    saveStudents(self.students)
+    for entry in self.add_entries.values():
+      entry.delete(0, tk.END)
+    self.add_entries["code"].focus_set()
+    self.say(f"{record['name'].upper()} ADDED AND SAVED.", GOOD)
+
+  def deleteSelected(self):
+  # asks to confirm, then deletes and saves
+    student = self.selected
+    if student is None:
+      return
+    if not messagebox.askyesno("Delete student",
+                               f"Delete {student['name']}?"):
+      self.say("DELETE CANCELLED.", WARN)
+      return
+
+    self.students.remove(student)
+    saveStudents(self.students)
+    self.selected = None
+    self.setText("")
+    self.action_button.config(state="disabled")
+    self.say(f"{student['name'].upper()} DELETED. FILE UPDATED.", GOOD)
+
+  def displayUpdate(self):
+  # menu item 8 sub-menu, pick which item to change
+    if self.selected is None:
+      return
+    self.clearFrame()
+    self.makeTitle("UPDATE RECORD")
+    self.makeTextBox(7)
+    self.setText(recordText(self.selected))
+
+    tk.Label(self.frame, text="CHOOSE ITEM TO UPDATE", bg=CARD, fg=SUBTEXT,
+             font=self.getFont(11)).pack(pady=(4, 2))
+    self.field_var.set("code")
+    for key, label in FIELDS:
+      tk.Radiobutton(self.frame, text=label, font=self.getFont(10),
+                     anchor="w", variable=self.field_var, value=key,
+                     bg=CARD, fg=TEXT, activebackground=CARD,
+                     activeforeground=TEXT, selectcolor=BG, width=28,
+                     cursor="hand2").pack()
+
+    self.value_entry = self.makeEntry(self.frame)
+    self.value_entry.pack(pady=6)
+    self.value_entry.bind("<Return>", lambda event: self.updateRecord())
+    self.value_entry.focus_set()
+
+    self.makeButton("UPDATE", self.updateRecord, bg=GOOD, fg="black",
+                    hover=GOOD).pack(pady=4)
+    self.makeFeedback()
+    self.makeButton("DONE", self.displayMenu).pack(pady=(4, 0))
+
+  def updateRecord(self):
+  # checks the new value then updates and saves
+    key = self.field_var.get()
+    value, error = validateField(key, self.value_entry.get(), self.students,
+                                 ignore=self.selected)
+    if error != "":
+      self.say(error, WARN)
+      return
+
+    self.selected[key] = value
+    saveStudents(self.students)
+    self.setText(recordText(self.selected))
+    self.value_entry.delete(0, tk.END)
+    self.say("RECORD UPDATED AND SAVED.", GOOD)
+
+
+def main():
+  root = tk.Tk()
+  StudentManager(root)
+  root.mainloop()
+
+
+if __name__ == "__main__":
+  main()
